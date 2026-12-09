@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>チハ 3D 射撃演習</title>
-<meta name="claude:search" content="九七式中戦車チハを3Dで操縦する演習ゲーム。履帯が回りサスペンションが動く車体を前後進と左右の操向で動かし、砲塔旋回と砲の俯仰、照準器で標的を撃つ。迷彩を切り替えられ、諸元は実車を参考にしている。">
+<meta name="claude:search" content="九七式中戦車チハを3Dで操縦する演習ゲーム。履帯が回りサスペンションが動く車体を前後進と左右の操向で動かし、砲塔旋回と砲の俯仰、照準器で敵のM3リーとM4シャーマンを撃つ。迷彩を切り替えられ、諸元は実車を参考にしている。">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#e9e4d3;--fg:#2d2b22;--btn:#fffaf0;--bd:#a39a7c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -24,6 +24,8 @@ button{flex:1;font-size:14px;padding:11px 2px;border-radius:12px;border:2px soli
 button.on,button:active{background:var(--bd);color:#fff}
 label{font-size:12px;display:flex;align-items:center;gap:6px;flex:1;white-space:nowrap}
 input[type=range]{flex:1;min-width:0}
+#fire{flex:2;background:#8a3a2a;color:#fff;border-color:#5e251a}#fire:active{background:#5e251a}
+.sub{display:none}.sub.open{display:flex}.sub button{font-size:13px;padding:8px 2px}
 </style>
 </head>
 <body>
@@ -34,10 +36,10 @@ input[type=range]{flex:1;min-width:0}
   <div id="spec"></div>
 </div>
 <div id="ui">
-  <div class="row"><button id="stl">◀ 左操向</button><button id="fw">前進 ▲</button><button id="bk">後進 ▼</button><button id="str">右操向 ▶</button></div>
-  <div class="row"><button id="brk">🛑 ブレーキ</button><button id="fire">💥 砲撃</button><button id="sgt">🔭 照準</button><button id="cam" class="on">🎥 追従</button></div>
-  <div class="row"><button id="mgh">🔫 車体機銃</button><button id="mgt">🔫 後部機銃</button></div>
-  <div class="row"><button id="camo">🎨 迷彩</button><button id="orb">🔄 周回</button><button id="snd">🔇 音</button><button id="spc">📋 諸元</button></div>
+  <div class="row"><button id="stl">◀ 左</button><button id="fw">▲ 前進</button><button id="bk">▼ 後進</button><button id="str">右 ▶</button></div>
+  <div class="row"><button id="fire">💥 砲撃</button><button id="mgh">🔫 車体MG</button><button id="mgt">🔫 後部MG</button><button id="brk">🛑 停止</button></div>
+  <div class="row"><button id="sgt">🔭 照準</button><button id="cam" class="on">🎥 追従</button><button id="mnu">⚙ メニュー</button></div>
+  <div class="row sub" id="menu"><button id="camo">🎨 迷彩</button><button id="orb">🔄 周回</button><button id="snd">🔇 音</button><button id="spc">📋 諸元</button></div>
   <div class="row"><label>砲塔<input id="tur" type="range" min="-180" max="180" step="1" value="0"></label><label>仰角<input id="elv" type="range" min="-9" max="21" step="0.5" value="0"></label><label>寄り<input id="zoom" type="range" min="10" max="55" step="0.5" value="26"></label></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -185,18 +187,35 @@ const NL=48,trk=[];
   for(let i=0;i<NL;i++)l.setColorAt(i,c.set(i%2?0x3a3932:0x54514a));
   tank.add(l);tank.add(h);trk.push({s,l,h})});
 
-// ---------- 標的 ----------
-const bc=document.createElement('canvas');bc.width=bc.height=256;const bg=bc.getContext('2d');
-['#f2efe4','#1d1d1a','#f2efe4','#1d1d1a','#d02a22'].forEach((c,i)=>{bg.fillStyle=c;bg.beginPath();bg.arc(128,128,126-i*26,0,7);bg.fill()});
-bg.fillStyle='#d02a22';bg.beginPath();bg.arc(128,128,12,0,7);bg.fill();
-const bTex=new THREE.CanvasTexture(bc),bMat=new THREE.MeshStandardMaterial({map:bTex,roughness:.9,side:THREE.DoubleSide}),wood=M(0x6b5636,.9,0);
+// ---------- 敵戦車（M3リー／M4シャーマン） ----------
+const GRN=M(0x4b5632,.85,.1),GRN2=M(0x3a4326,.9),CHAR=M(0x1a1a18,1),CHAR2=M(0x2a2420,1),WHT=M(0xf2efe4,.6);
+function mkEnemy(type,dead){
+  const g=new THREE.Group(),A=dead?CHAR:GRN,B=dead?CHAR2:GRN2,lee=type===0,B_=(w,h,d,m,x,y,z,p)=>add(p||g,bx(w,h,d),m,x,y,z);
+  B_(2.1,.7,5.2,B,0,.8,0);
+  [1,-1].forEach(s=>{B_(.5,.95,5.3,rub,s*1.25,.55,0);
+    for(let i=0;i<6;i++)add(g,cx(.34,.34,.55,12),dark,s*1.25,.4,-2.1+i*.84);
+    add(g,cx(.45,.45,.55,12),dark,s*1.25,.7,2.5);add(g,cx(.4,.4,.55,12),dark,s*1.25,.7,-2.55)});
+  const tur=new THREE.Group();g.add(tur);
+  if(lee){
+    B_(2.7,1.0,4.6,A,0,1.8,-.2);B_(2.6,.7,.9,A,0,1.55,2.65);B_(2.1,.6,1.9,A,0,2.55,.1);
+    B_(.9,.8,.9,A,1.1,1.65,2.1);add(g,cz(.07,.07,1.3,8),dark,1.1,1.7,3.0);
+    tur.position.set(0,2.85,.1);add(tur,new THREE.CylinderGeometry(.85,.95,.5,20),A,0,0,0);
+    add(tur,new THREE.CylinderGeometry(.38,.4,.3,12),A,0,.35,-.35);add(tur,cz(.045,.045,1.5,8),dark,0,.05,1.4);
+  }else{
+    B_(2.6,.85,4.2,A,0,1.35,-.5);const gl=B_(2.6,.12,1.5,A,0,1.4,2.1);gl.rotation.x=.55;B_(2.6,.7,.8,A,0,1.2,-2.9);
+    tur.position.set(0,2.05,-.1);add(tur,new THREE.CylinderGeometry(.95,1.05,.7,20),A,0,0,0);
+    add(tur,sph(.8,10),A,0,.3,0).scale.set(1,.5,1.1);B_(.5,.5,.4,dark,0,0,1.0,tur);
+    add(tur,cz(.045,.045,2.4,8),dark,0,0,2.1);add(tur,new THREE.CylinderGeometry(.3,.3,.25,10),A,.4,.55,-.4);
+  }
+  [1,-1].forEach(s=>{const st=add(tur,new THREE.CircleGeometry(.28,12),WHT,s*(lee?.97:1.07),0,0);st.rotation.y=s*Math.PI/2});
+  if(dead){tur.rotation.set(.06,.45,.18);tur.position.y-=.12}
+  g.scale.setScalar(4);return g}
 const tgts=[];
 for(let i=0;i<6;i++){
-  const g=new THREE.Group();g.rotation.order='YXZ';
-  add(g,new THREE.CylinderGeometry(.2,.25,5.6,8),wood,0,2.8,0);add(g,new THREE.CircleGeometry(4,40),bMat,0,6.2,.2);add(g,new THREE.CylinderGeometry(4.05,4.05,.2,40).rotateX(Math.PI/2),wood,0,6.2,0);
-  S.add(g);tgts.push({g,base:[0,0],n:[1,0],tan:[0,1],off:0,move:i%3===2,ph:Math.random()*6,fall:0,hit:false,ht:0,gy:0,pos:[0,0]})}
+  const g=new THREE.Group(),body=new THREE.Group(),al=mkEnemy(i%2,0),wr=mkEnemy(i%2,1),mvg=i%3===2;wr.visible=false;body.add(al,wr);g.add(body);S.add(g);
+  tgts.push({g,body,al,wr,name:i%2?'M4シャーマン':'M3リー',hw:mvg?11:5.4,yaw:0,vs:1,base:[0,0],n:[1,0],tan:[0,1],off:0,move:mvg,ph:Math.random()*6,hit:false,ht:0,gy:0,pos:[0,0]})}
 function place(t,rm,bear){const a=psi+bear,Rr=rm*4,px=X0/10+Math.cos(a)*Rr,pz=Z0/10-Math.sin(a)*Rr,dx=X0/10-px,dz=Z0/10-pz,l=Math.hypot(dx,dz);
-  t.base=[px,pz];t.n=[dx/l,dz/l];t.tan=[-t.n[1],t.n[0]];t.g.rotation.y=Math.atan2(t.n[0],t.n[1]);t.fall=0;t.hit=false;t.g.rotation.x=0;t.ht=0}
+  t.base=[px,pz];t.n=[dx/l,dz/l];t.tan=[-t.n[1],t.n[0]];t.g.rotation.y=Math.atan2(t.n[0],t.n[1]);t.hit=false;t.ht=0;t.al.visible=true;t.wr.visible=false}
 [30,45,60,85,110,140].forEach((r,i)=>place(tgts[i],r,(i%2?-1:1)*(.15+i*.12)));
 S.traverse(o=>{if(o.isMesh&&o!==terr&&o!==far&&o!==rocks)o.castShadow=true});
 
@@ -231,6 +250,7 @@ $('orb').addEventListener('click',e=>{auto=!auto;e.currentTarget.classList.toggl
 $('cam').addEventListener('click',e=>{chase=!chase;e.currentTarget.classList.toggle('on',chase)});
 $('sgt').addEventListener('click',e=>{sight=!sight;e.currentTarget.classList.toggle('on',sight);$('sight').style.display=sight?'block':'none'});
 $('fire').addEventListener('pointerdown',()=>fire());
+$('mnu').addEventListener('click',e=>{$('menu').classList.toggle('open');e.currentTarget.classList.toggle('on');rs()});
 $('spc').addEventListener('click',()=>{const s=$('spec');s.style.display=s.style.display==='block'?'none':'block'});
 $('spec').addEventListener('click',()=>$('spec').style.display='none');
 $('spec').innerHTML=`<h2>九七式中戦車 チハ 諸元（目安）</h2><table>
@@ -281,11 +301,11 @@ function stepShells(dt){
     if(s.alive){const n=Math.ceil(dt*s.spd/2.5),h=dt/n;
       for(let j=0;j<n&&s.alive;j++){
         const p0=s.p.clone();s.v.y-=39.2*h;s.p.addScaledVector(s.v,h);s.trail.push(s.p.clone());if(s.trail.length>(s.mg?8:24))s.trail.shift();
-        for(const t of tgts){if(t.hit)continue;const c=t.pos,n=t.n,cy=t.gy+6.2,d0=(p0.x-c[0])*n[0]+(p0.z-c[1])*n[1],d1=(s.p.x-c[0])*n[0]+(s.p.z-c[1])*n[1];
+        for(const t of tgts){if(t.hit)continue;const c=t.pos,n=t.n,cy=t.gy+5.5,d0=(p0.x-c[0])*n[0]+(p0.z-c[1])*n[1],d1=(s.p.x-c[0])*n[0]+(s.p.z-c[1])*n[1];
           if(d0*d1<=0&&d0!==d1){const u=d0/(d0-d1),ix=p0.x+(s.p.x-p0.x)*u,iy=p0.y+(s.p.y-p0.y)*u,iz=p0.z+(s.p.z-p0.z)*u,
-            lat=Math.hypot((ix-c[0])*t.tan[0]+(iz-c[1])*t.tan[1],iy-cy);
-            if(lat<=4){const pts=Math.max(1,Math.ceil(10*(1-lat/4))),rm=Math.hypot(ix-X0/10,iz-Z0/10)*.25;
-              if(s.mg){mgHits++;score+=1;impact(new V3(ix-X0/10,iy,iz-Z0/10),true,1);s.alive=false;break}t.hit=true;t.ht=0;hits++;score+=pts;toast('命中！ +'+pts+'点（'+rm.toFixed(0)+' m）');impact(new V3(ix-X0/10,iy,iz-Z0/10),true);s.alive=false;break}}}
+            lat=Math.max(Math.abs((ix-c[0])*t.tan[0]+(iz-c[1])*t.tan[1])/t.hw,Math.abs(iy-cy)/6.5);
+            if(lat<1){const pts=Math.max(1,Math.ceil(10*(1-lat))),rm=Math.hypot(ix-X0/10,iz-Z0/10)*.25;
+              if(s.mg){mgHits++;score+=1;impact(new V3(ix-X0/10,iy,iz-Z0/10),true,1);s.alive=false;break}t.hit=true;t.ht=0;t.al.visible=false;t.wr.visible=true;hits++;score+=pts;toast('撃破！ '+t.name+' +'+pts+'点（'+rm.toFixed(0)+' m）');impact(new V3(ix-X0/10,iy,iz-Z0/10),true);s.alive=false;break}}}
         if(!s.alive)break;
         const gy=gY(s.p.x*10,s.p.z*10);if(s.p.y<gy){impact(new V3(s.p.x-X0/10,gy,s.p.z-Z0/10),true,s.mg);s.alive=false}}}
     else s.life-=dt;
@@ -344,11 +364,12 @@ function frame(ts){
   // 標的
   const ox=X0/10,oz=Z0/10;let best=null,bestA=9;
   tgts.forEach((t,i)=>{
-    if(t.move)t.off=20*Math.sin(ts/1000*.5+t.ph);
+    if(t.move&&!t.hit){t.off=40*Math.sin(ts/1000*.4+t.ph);t.vs=Math.cos(ts/1000*.4+t.ph);t.yaw=mv(t.yaw,(t.vs>=0?-1:1)*Math.PI/2,3*dt)}
+    t.body.rotation.y=t.yaw;
     t.pos=[t.base[0]+t.tan[0]*t.off,t.base[1]+t.tan[1]*t.off];
     t.gy=gY(t.pos[0]*10,t.pos[1]*10);
     t.g.position.set(t.pos[0]-ox,t.gy,t.pos[1]-oz);
-    if(t.hit){t.ht+=dt;t.fall=Math.min(1,t.fall+dt*2.2);t.g.rotation.x=-t.fall*1.45;
+    if(t.hit){t.ht+=dt;if(t.ht<3&&Math.random()<.5)puff(new V3(t.pos[0]-ox,t.gy+8,t.pos[1]-oz),new V3((Math.random()-.5)*2,3+Math.random()*2,(Math.random()-.5)*2),2.4,2,0x2a2a28);
       if(t.ht>3.5)place(t,30+Math.random()*120,(Math.random()-.5)*2.4)}
     else{const dx=t.pos[0]-ox,dz=t.pos[1]-oz,rm=Math.hypot(dx,dz)*.25;if(!best||rm<best.rm)best={t,rm,dx,dz}}});
   mgS.forEach((g,i)=>{g.cd-=dt;if(g.on&&g.cd<=0&&mgAmmo>0){if(g.b>=30){g.b=0;g.cd=2;toast('弾倉交換')}else{fireMG(i);g.b++;g.cd=.12}}});
@@ -372,9 +393,9 @@ function frame(ts){
   // HUD
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
   hudT-=dt;if(hudT<=0){hudT=.1;
-    const hd=((-psi*180/Math.PI)%360+360)%360;let tl='標的 --';
+    const hd=((-psi*180/Math.PI)%360+360)%360;let tl='敵 --';
     if(best){tip.getWorldQuaternion(qq);const d=new V3(1,0,0).applyQuaternion(qq),aA=Math.atan2(-d.z,d.x),aT=Math.atan2(-best.dz,best.dx);
-      let df=(aT-aA)*180/Math.PI;df=((df+540)%360)-180;tl='標的 '+best.rm.toFixed(0)+' m  '+(df>=0?'左 ':'右 ')+Math.abs(df).toFixed(1)+'°'}
+      let df=(aT-aA)*180/Math.PI;df=((df+540)%360)-180;tl='敵 '+best.t.name+' '+best.rm.toFixed(0)+' m  '+(df>=0?'左 ':'右 ')+Math.abs(df).toFixed(1)+'°'}
     $('hud').textContent=(spd*3.6).toFixed(0)+' km/h  方位 '+hd.toFixed(0)+'°\n砲塔 '+turYaw.toFixed(0)+'°  仰角 '+(elev>=0?'+':'')+elev.toFixed(1)+'°\n弾 '+ammo+'  機銃 '+mgAmmo+'  命中 '+hits+'/'+shots+'  機銃命中 '+mgHits+'  得点 '+score+'\n'+tl;
     const fb=$('fire'),lab=reload>0?'装填 '+reload.toFixed(1):'💥 砲撃';if(fb.textContent!==lab)fb.textContent=lab}
   audioUpdate(Math.min(1,Math.abs(vd)/(10.56*K)+(fwd||bwd?.25:0)));
